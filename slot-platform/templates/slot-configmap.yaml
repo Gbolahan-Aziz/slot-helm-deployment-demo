@@ -1,0 +1,23 @@
+{{- range $i, $slot := .Values.slotDeploymentList }}
+{{- $root := $ }}
+{{- $cfg := (index $root.Values $slot) | default dict }}
+{{- $enabled := (hasKey $cfg "enabled") | ternary $cfg.enabled true }}
+{{- $create := (merge (deepCopy $root.Values.slotDefaults.create) ($cfg.create | default dict)) }}
+{{- $config := (merge (deepCopy $root.Values.slotDefaults.config) ($cfg.config | default dict)) }}
+
+{{- if and $enabled $create.config (gt (len $config) 0) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "slot-platform.slotName" (dict "root" $root "slot" $slot) }}-config
+  labels:
+    {{- include "slot-platform.labels" $root | nindent 4 }}
+    slot: {{ $slot }}
+data:
+{{- range $k, $v := $config }}
+  {{ $k }}: |-
+{{ $v | toString | nindent 4 }}
+{{- end }}
+---
+{{- end }}
+{{- end }}

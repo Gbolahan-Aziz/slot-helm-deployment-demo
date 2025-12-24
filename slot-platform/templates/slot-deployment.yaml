@@ -1,0 +1,69 @@
+{{- range $i, $slot := .Values.slotDeploymentList }}
+{{- $root := $ }}
+{{- $cfg := (index $root.Values $slot) | default dict }}
+{{- $enabled := (hasKey $cfg "enabled") | ternary $cfg.enabled true }}
+
+{{- if $enabled }}
+{{- $defaults := $root.Values.slotDefaults }}
+{{- $replicas := (coalesce $cfg.replicas $defaults.replicas) }}
+{{- $port := (coalesce $cfg.port $defaults.port) }}
+{{- $imagePullPolicy := (coalesce $cfg.imagePullPolicy $root.Values.global.imagePullPolicy) }}
+{{- $env := (merge (deepCopy $defaults.env) ($cfg.env | default dict)) }}
+{{- $create := (merge (deepCopy $defaults.create) ($cfg.create | default dict)) }}
+{{- $name := include "slot-platform.slotName" (dict "root" $root "slot" $slot) }}
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "slot-platform.labels" $root | nindent 4 }}
+    slot: {{ $slot }}
+spec:
+  replicas: {{ $replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ $root.Release.Name }}
+      slot: {{ $slot }}
+  template:
+    metadata:
+      labels:
+        {{- include "slot-platform.labels" $root | nindent 8 }}
+        slot: {{ $slot }}
+    spec:
+      containers:
+        - name: {{ $slot }}
+          image: "{{ $cfg.image.repository }}:{{ $cfg.image.tag }}"
+          imagePullPolicy: {{ $imagePullPolicy }}
+          {{- if $cfg.command }}
+          command:
+            {{- toYaml $cfg.command | nindent 12 }}
+          {{- end }}
+
+          {{- if $cfg.args }}
+          args:
+            {{- toYaml $cfg.args | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ $port }}
+          env:
+            {{- range $k, $v := $env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          {{- if $create.config }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+          {{- end }}
+      {{- if $create.config }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}-config
+      {{- end }}
+---
+{{- end }}
+{{- end }}

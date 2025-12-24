@@ -1,0 +1,31 @@
+{{- range $i, $slot := .Values.slotDeploymentList }}
+{{- $root := $ }}
+{{- $cfg := (index $root.Values $slot) | default dict }}
+{{- $enabled := (hasKey $cfg "enabled") | ternary $cfg.enabled true }}
+{{- $defaults := $root.Values.slotDefaults }}
+{{- $create := (merge (deepCopy $defaults.create) ($cfg.create | default dict)) }}
+
+{{- if and $enabled $create.service }}
+{{- $port := (coalesce $cfg.port $defaults.port) }}
+{{- $serviceType := (coalesce $cfg.serviceType $defaults.serviceType) }}
+{{- $name := include "slot-platform.slotName" (dict "root" $root "slot" $slot) }}
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "slot-platform.labels" $root | nindent 4 }}
+    slot: {{ $slot }}
+spec:
+  type: {{ $serviceType }}
+  selector:
+    app.kubernetes.io/instance: {{ $root.Release.Name }}
+    slot: {{ $slot }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      targetPort: {{ $port }}
+---
+{{- end }}
+{{- end }}

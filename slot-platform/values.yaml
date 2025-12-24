@@ -1,0 +1,109 @@
+global:
+  imagePullPolicy: IfNotPresent
+
+slotDeploymentList:
+  - webapi
+  - worker
+  - redis
+  - postgres
+  - mailhog
+  - prometheus
+
+slotDefaults:
+  replicas: 1
+  port: 8080
+  serviceType: ClusterIP
+  resources: {}
+  env: {}
+  config: {}
+  create:
+    config: true
+    service: true
+
+webapi:
+  enabled: true
+  replicas: 2
+  port: 8080
+  image:
+    repository: hashicorp/http-echo
+    tag: "1.0"
+  args:
+    - "-text=hello from webapi"
+    - "-listen=:8080"
+  env:
+    LOG_LEVEL: "info"
+  config:
+    APP_NAME: "webapi"
+    FEATURE_FLAG_X: "true"
+
+worker:
+  enabled: true
+  replicas: 1
+  image:
+    repository: busybox
+    tag: "1.36"
+  command: ["sh","-c"]
+  args:
+    - |
+      echo "worker starting...";
+      while true; do
+        date;
+        echo "worker: processing jobs...";
+        sleep 10;
+      done
+  create:
+    service: false
+  config:
+    WORKER_NAME: "queue-worker"
+    QUEUE: "default"
+
+redis:
+  enabled: true
+  port: 6379
+  image:
+    repository: redis
+    tag: "7.2"
+  args: ["--appendonly","yes"]
+  config:
+    REDIS_APPENDONLY: "yes"
+
+postgres:
+  enabled: false
+  port: 5432
+  image:
+    repository: postgres
+    tag: "16"
+  env:
+    POSTGRES_PASSWORD: "password"
+    POSTGRES_USER: "demo"
+    POSTGRES_DB: "demo"
+  config:
+    PGDATA: "/var/lib/postgresql/data/pgdata"
+
+mailhog:
+  enabled: true
+  port: 8025
+  image:
+    repository: mailhog/mailhog
+    tag: "v1.0.1"
+  create:
+    service: true
+    config: false
+
+prometheus:
+  enabled: false
+  port: 9090
+  image:
+    repository: prom/prometheus
+    tag: "v2.54.1"
+  args:
+    - "--config.file=/etc/prometheus/prometheus.yml"
+  config:
+    prometheus.yml: |
+      global:
+        scrape_interval: 15s
+      scrape_configs:
+        - job_name: "prometheus"
+          static_configs:
+            - targets: ["localhost:9090"]
+
